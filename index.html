@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Visiting Card QR Scanner</title>
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #eef1ff;
+  margin: 0;
+  padding: 20px;
+}
+.container {
+  max-width: 500px;
+  margin: auto;
+  background: white;
+  padding: 22px;
+  border-radius: 18px;
+  box-shadow: 0 3px 15px #bbb;
+}
+h1 {
+  text-align: center;
+  color: #4435a8;
+}
+h2 {
+  color: #4435a8;
+}
+input {
+  width: 100%;
+  padding: 12px;
+  margin: 7px 0;
+  box-sizing: border-box;
+  border: 1px solid #ccc;
+  border-radius: 7px;
+}
+button {
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: #4938c5;
+  color: white;
+  margin: 5px 2px;
+  font-size: 15px;
+}
+#reader {
+  width: 100%;
+  margin-top: 15px;
+}
+.contact {
+  background: #f0efff;
+  padding: 12px;
+  margin-top: 10px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+#status {
+  color: green;
+  text-align: center;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>Smart Visiting Card QR Scanner</h1>
+<p style="text-align:center">
+Scan and Save Visiting Card Details
+</p>
+
+<h2>QR Code Scanner</h2>
+
+<div id="reader"></div>
+
+<button onclick="startScanner()">Start Scanner</button>
+<button onclick="stopScanner()">Stop Scanner</button>
+
+<p id="status">Scanner is ready</p>
+
+<h2>Visiting Card Details</h2>
+
+<input id="name" placeholder="Name">
+<input id="phone" placeholder="Phone Number">
+<input id="email" placeholder="Email">
+<input id="company" placeholder="Company">
+
+<button onclick="saveContact()">Save Contact</button>
+
+<h2>Saved Contacts</h2>
+
+<div id="saved"></div>
+
+</div>
+
+<script>
+let scanner = null;
+let contacts = JSON.parse(
+  localStorage.getItem("visitingContacts") || "[]"
+);
+
+function parseCard(text) {
+  let data = {
+    name: "",
+    phone: "",
+    email: "",
+    company: ""
+  };
+
+  text.split(/\r?\n/).forEach(line => {
+    let parts = line.split(":");
+    let key = parts[0].toUpperCase();
+    let value = parts.slice(1).join(":").trim();
+
+    if (key.includes("FN") || key === "N") {
+      data.name = value;
+    }
+    if (key.includes("TEL")) {
+      data.phone = value;
+    }
+    if (key.includes("EMAIL")) {
+      data.email = value;
+    }
+    if (key.includes("ORG")) {
+      data.company = value;
+    }
+  });
+
+  if (!data.name && !data.phone &&
+      !data.email && !data.company) {
+    data.name = text.trim();
+  }
+
+  return data;
+}
+
+function displayDetails(data) {
+  document.getElementById("name").value = data.name;
+  document.getElementById("phone").value = data.phone;
+  document.getElementById("email").value = data.email;
+  document.getElementById("company").value = data.company;
+}
+
+async function startScanner() {
+  if (scanner) return;
+
+  scanner = new Html5Qrcode("reader");
+
+  try {
+    document.getElementById("status").textContent =
+      "Opening camera...";
+
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      async function(text) {
+        displayDetails(parseCard(text));
+        document.getElementById("status").textContent =
+          "QR Code scanned successfully!";
+        await stopScanner();
+      }
+    );
+
+    document.getElementById("status").textContent =
+      "Camera is running";
+
+  } catch(error) {
+    document.getElementById("status").textContent =
+      "Camera error: " + error;
+    scanner = null;
+  }
+}
+
+async function stopScanner() {
+  if (scanner && scanner.isScanning) {
+    await scanner.stop();
+    scanner.clear();
+  }
+  scanner = null;
+  document.getElementById("status").textContent =
+    "Scanner stopped";
+}
+
+function saveContact() {
+  let contact = {
+    name: document.getElementById("name").value,
+    phone: document.getElementById("phone").value,
+    email: document.getElementById("email").value,
+    company: document.getElementById("company").value
+  };
+
+  if (!contact.name && !contact.phone &&
+      !contact.email && !contact.company) {
+    alert("Please enter contact details");
+    return;
+  }
+
+  contacts.push(contact);
+
+  localStorage.setItem(
+    "visitingContacts",
+    JSON.stringify(contacts)
+  );
+
+  displayContacts();
+
+  document.getElementById("status").textContent =
+    "Contact saved successfully!";
+}
+
+function displayContacts() {
+  let saved = document.getElementById("saved");
+  saved.innerHTML = "";
+
+  contacts.forEach((data, index) => {
+    let card = document.createElement("div");
+    card.className = "contact";
+
+    let info = document.createElement("p");
+    info.textContent =
+      "Name: " + data.name +
+      " | Phone: " + data.phone +
+      " | Email: " + data.email +
+      " | Company: " + data.company;
+
+    let del = document.createElement("button");
+    del.textContent = "Delete";
+
+    del.onclick = function() {
+      contacts.splice(index, 1);
+      localStorage.setItem(
+        "visitingContacts",
+        JSON.stringify(contacts)
+      );
+      displayContacts();
+    };
+
+    card.appendChild(info);
+    card.appendChild(del);
+    saved.appendChild(card);
+  });
+
+  if (contacts.length === 0) {
+    saved.textContent = "No contacts saved yet.";
+  }
+}
+
+displayContacts();
+</script>
+
+</body>
+</html>
